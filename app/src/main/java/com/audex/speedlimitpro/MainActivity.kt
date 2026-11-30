@@ -24,7 +24,12 @@ import com.google.android.gms.location.Priority
 class MainActivity : ComponentActivity() {
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { refreshLocation() }
+    ) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            refreshLocation()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,28 +39,38 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SpeedLimitScreen() {
         var speed by remember { mutableIntStateOf(0) }
-        var status by remember { mutableStateOf("Esperando ubicación") }
+        var status by remember { mutableStateOf("Pulsa actualizar para activar el GPS") }
 
         fun getLocation() {
-            val granted = ContextCompat.checkSelfPermission(
+            val fineGranted = ContextCompat.checkSelfPermission(
                 this, Manifest.permission.ACCESS_FINE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                status = "Permiso de ubicación necesario"
+            val coarseGranted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!fineGranted && !coarseGranted) {
+                status = "Necesitamos permiso de ubicación"
+                requestPermission.launch(arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ))
                 return
             }
+
+            status = "Buscando señal GPS…"
             LocationServices.getFusedLocationProviderClient(this)
                 .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
                 .addOnSuccessListener { location: Location? ->
                     if (location != null) {
                         speed = (location.speed * 3.6f).toInt().coerceAtLeast(0)
-                        status = "Velocidad GPS · límite no disponible"
-                    } else status = "Buscando señal GPS…"
+                        status = "GPS activo · límite de vía aún no conectado"
+                    } else {
+                        status = "Sin posición GPS. Inténtalo en un lugar abierto."
+                    }
                 }
                 .addOnFailureListener { status = "No se pudo obtener GPS" }
         }
-
-        LaunchedEffect(Unit) { getLocation() }
 
         MaterialTheme {
             Column(
@@ -79,10 +94,12 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(24.dp))
                 Text(status, color = Color(0xFF91A0B2), fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
-                Button(onClick = { getLocation() }) { Text("Actualizar GPS") }
+                Button(onClick = { getLocation() }) { Text("Activar / actualizar GPS") }
             }
         }
     }
 
-    private fun refreshLocation() { /* Location is refreshed when the screen recomposes or button is pressed. */ }
+    private fun refreshLocation() {
+        // The user can tap the GPS button to request a fresh position after granting permission.
+    }
 }
